@@ -39,9 +39,6 @@ pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-zlib mingw-w64-ucrt-x8
 Then spinel itself:
 
 ```sh
-# via docker
-docker pull ghcr.io/eggplants/spinel
-
 # via mise
 mise use -g github:eggplants/spinel-build
 # for pre-release
@@ -51,13 +48,21 @@ mise use -g 'github:eggplants/spinel-build[prerelease=true]'
 gh release download -R eggplants/spinel-build -p '*-x86_64-linux-gnu.tar.gz' -O spinel.tar.gz
 mkdir -p ~/.local/spinel && tar -xzf spinel.tar.gz -C ~/.local/spinel --strip-components=1
 export PATH="$HOME/.local/spinel/bin:$PATH"
+
+# via docker
+docker pull ghcr.io/eggplants/spinel
 ```
 
 ## Usage
 
 ```sh
+spinel app.rb --link -static
+
+# docker
 docker run --rm -v "$PWD:/work" ghcr.io/eggplants/spinel spinel app.rb --link -static
-./app  # statically linked: runs on any Linux of the same arch
+
+# statically linked: runs on any Linux of the same arch
+./app
 ```
 
 ## Release
