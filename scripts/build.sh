@@ -99,7 +99,9 @@ cd /tmp/spinel-pack
 if [ -n "$WINDOWS" ]; then
   # no symlinks: spinel.exe finds lib/ beside itself
   cp -a "$PREFIX/lib/spinel" "$NAME"
-  cp "$PREFIX"/bin/spinel-* "$NAME/"
+  for f in "$PREFIX"/bin/spinel-*; do
+    [ -e "$NAME/${f##*/}" ] || cp "$f" "$NAME/"
+  done
   zip -qr "$OUT/$NAME.zip" "$NAME"
 else
   cp -a "$PREFIX" "$NAME"
