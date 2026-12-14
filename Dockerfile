@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 ARG VERSION=unknown
-FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f AS toolchain-musl
+FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS toolchain-musl
 RUN apk add --no-cache \
       build-base linux-headers pkgconf \
       openssl-dev openssl-libs-static \
@@ -39,7 +39,7 @@ RUN case "$TARGETARCH" in amd64) a=x86_64 ;; arm64) a=aarch64 ;; *) a=$TARGETARC
 FROM scratch AS dist-gnu
 COPY --from=build-gnu /out/ /
 
-FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391 AS test-gnu
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS test-gnu
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       build-essential libcrypt-dev libssl-dev zlib1g-dev \
