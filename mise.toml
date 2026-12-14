@@ -1,0 +1,45 @@
+[tools]
+"aqua:azu/dockerfile-pin" = "latest" # [skip ci]
+actionlint = "latest"
+claude = "latest" # [skip ci]
+hadolint = "latest"
+pinact = "latest" # [skip ci]
+shellcheck = "latest"
+
+[tasks.pre-commit]
+depends = ["ci"]
+
+[tasks.ci]
+depends = ["actionlint", "shellcheck", "hadolint"]
+
+[tasks.actionlint]
+run = "actionlint .github/workflows/*.yml"
+
+[tasks.shellcheck]
+run = "shellcheck scripts/*.sh"
+
+[tasks.hadolint]
+# package versions follow the pinned base images
+run = "hadolint --ignore DL3008 --ignore DL3018 Dockerfile"
+
+[tasks.dist]
+description = "make dist of matz/spinel into spinel-dist.tar.xz"
+usage = 'arg "[ref]" help="tag, branch or commit (default: HEAD)" default=""'
+run = 'scripts/dist.sh "${usage_ref:-}"'
+
+[tasks.test]
+description = "Smoke-test the image and both trees (after: mise run dist)"
+run = '''
+. ./spinel-dist.env
+docker buildx build --build-arg VERSION="$version" --target test-musl .
+docker buildx build --build-arg VERSION="$version" --target test-gnu .
+'''
+
+[tasks.build]
+description = "Build out/*.tar.gz and the image spinel:local (after: mise run dist)"
+run = '''
+. ./spinel-dist.env
+docker buildx build --build-arg VERSION="$version" --target dist-musl --output type=local,dest=out .
+docker buildx build --build-arg VERSION="$version" --target dist-gnu --output type=local,dest=out .
+docker buildx build --build-arg VERSION="$version" -t spinel:local .
+'''
