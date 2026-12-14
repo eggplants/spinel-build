@@ -14,15 +14,29 @@
   <https://github.com/eggplants/spinel-build/releases>
 )
 
-Prebuilt [Spinel](https://github.com/matz/spinel), the Ruby AOT compiler: a
-multi-arch Docker image and toolchains for Linux and macOS (x86_64, aarch64),
-and Windows (x86_64, experimental).
+Prebuilt [Spinel](https://github.com/matz/spinel)
 
 ## Install
 
-Spinel compiles through a C compiler, so install `build-essential`
-(Debian/Ubuntu), `build-base` (Alpine), the Xcode Command Line Tools (macOS) or
-MSYS2's `mingw-w64-ucrt-x86_64-gcc` (Windows) as well.
+Spinel compiles through `cc`.
+
+```sh
+# Debian/Ubuntu
+sudo apt-get install build-essential libssl-dev zlib1g-dev libffi-dev libsqlite3-dev
+
+# Alpine
+apk add build-base openssl-dev openssl-libs-static zlib-dev zlib-static \
+  libffi-dev sqlite-dev sqlite-static
+
+# macOS
+xcode-select --install
+brew install openssl@3
+
+# Windows (MSYS2 UCRT64)
+pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-zlib mingw-w64-ucrt-x86_64-sqlite3
+```
+
+Then spinel itself:
 
 ```sh
 # via docker

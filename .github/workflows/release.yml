@@ -224,6 +224,7 @@ jobs:
       NAME: spinel-${{ needs.source.outputs.version }}-${{ matrix.arch }}-apple-darwin
       MACOSX_DEPLOYMENT_TARGET: "13.0"
       HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_UPGRADE: 1
       COPYFILE_DISABLE: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
