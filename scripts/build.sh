@@ -12,7 +12,7 @@ JOBS=$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc)
 if [ "${OS:-}" = Windows_NT ]; then WINDOWS=1; else WINDOWS=; fi
 
 case "$LINK" in
-  static) MAKE_LINK=PLATFORM_LIBS=-static ;;
+  static) MAKE_LINK="PLATFORM_LIBS=-static SPINEL_LDFLAGS=-static" ;;
   dynamic) MAKE_LINK= ;;
   *) echo "usage: $0 SOURCE_TARBALL OUTDIR NAME static|dynamic" >&2; exit 2 ;;
 esac
@@ -25,7 +25,7 @@ tar -C /tmp/spinel-build -xJf "$SRC"
 cd /tmp/spinel-build/spinel-*
 
 say "make all"
-# shellcheck disable=SC2086 # MAKE_LINK is one word or none
+# shellcheck disable=SC2086
 if ! make -j"$JOBS" NO_CCACHE=1 $MAKE_LINK all >/tmp/make.log 2>&1; then
   tail -80 /tmp/make.log
   exit 1
