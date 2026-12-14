@@ -16,9 +16,7 @@
 
 Prebuilt [Spinel](https://github.com/matz/spinel)
 
-## Install
-
-Spinel compiles through `cc`.
+## Prerequisites
 
 ```sh
 # Debian/Ubuntu
@@ -36,7 +34,7 @@ brew install openssl@3
 pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-zlib mingw-w64-ucrt-x86_64-sqlite3
 ```
 
-Then spinel itself:
+## Install
 
 ```sh
 # via mise
@@ -56,12 +54,14 @@ docker pull ghcr.io/eggplants/spinel
 ## Usage
 
 ```sh
-spinel app.rb --link -static
+spin --version
+spinel --version
 
-# docker
+echo 'puts "Hello world!"' > app.rb
+
+spinel app.rb --link -static
 docker run --rm -v "$PWD:/work" ghcr.io/eggplants/spinel spinel app.rb --link -static
 
-# statically linked: runs on any Linux of the same arch
 ./app
 ```
 
