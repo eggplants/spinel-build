@@ -1,0 +1,4 @@
+*
+!scripts/build.sh
+!scripts/smoke-test.sh
+!spinel-dist.tar.xz

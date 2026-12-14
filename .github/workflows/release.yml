@@ -1,0 +1,454 @@
+name: release
+
+# Builds spinel at a tag, branch or commit on native runners and publishes
+# ghcr.io/<owner>/spinel:<version> and the Linux, macOS and Windows toolchains
+# as the GitHub release <version> (scripts/dist.sh says what <version> is).
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "spinel tag, branch or commit (empty: HEAD of the default branch)"
+        required: false
+        default: ""
+      repository:
+        description: "spinel repository"
+        required: false
+        default: "matz/spinel"
+      platforms:
+        description: "Linux platforms to build (Docker image and tarballs)"
+        type: choice
+        default: "linux/amd64,linux/arm64"
+        options:
+          - "linux/amd64,linux/arm64"
+          - "linux/amd64"
+          - "linux/arm64"
+      macos:
+        description: "Build for macOS (arm64, x86_64)"
+        type: boolean
+        default: true
+      windows:
+        description: "Build for Windows (x86_64, best effort: its failure does not stop the release)"
+        type: boolean
+        default: true
+      latest:
+        description: "Also tag the image as latest"
+        type: boolean
+        default: true
+      publish:
+        description: "Push the image and create the release (off: build and test only)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.repository }}-${{ inputs.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/spinel
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.dist.outputs.sha }}
+      version: ${{ steps.dist.outputs.version }}
+      release: ${{ steps.dist.outputs.release }}
+      prerelease: ${{ steps.dist.outputs.prerelease }}
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: make dist
+        id: dist
+        env:
+          REF: ${{ inputs.ref }}
+          REPO: ${{ inputs.repository }}
+        run: |
+          scripts/dist.sh "$REF" "$REPO"
+          cat spinel-dist.env >> "$GITHUB_OUTPUT"
+          . spinel-dist.env
+          echo "$REPO@$sha: $version (prerelease: $prerelease)" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spinel-dist
+          path: spinel-dist.tar.xz
+          if-no-files-found: error
+
+      - name: Build matrix
+        id: matrix
+        env:
+          PLATFORMS: ${{ inputs.platforms }}
+        run: |
+          jq -cn --arg p "$PLATFORMS" '{include: [$p | split(",")[] |
+            if . == "linux/amd64" then {platform: ., arch: "amd64", runner: "ubuntu-24.04"}
+            else {platform: ., arch: "arm64", runner: "ubuntu-24.04-arm"} end]}' |
+            sed 's/^/matrix=/' >> "$GITHUB_OUTPUT"
+
+  build:
+    name: build (${{ matrix.platform }})
+    needs: source
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.source.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VERSION: ${{ needs.source.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: spinel-dist
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # The targets share the build stages in this builder's cache: spinel is
+      # compiled once per libc.
+      - name: Test the image and the musl tree
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: test-musl
+          platforms: ${{ matrix.platform }}
+          build-args: VERSION=${{ env.VERSION }}
+
+      - name: Test the glibc tree
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: test-gnu
+          platforms: ${{ matrix.platform }}
+          build-args: VERSION=${{ env.VERSION }}
+
+      - name: Export the musl tree
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: dist-musl
+          platforms: ${{ matrix.platform }}
+          build-args: VERSION=${{ env.VERSION }}
+          outputs: type=local,dest=out
+
+      - name: Export the glibc tree
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: dist-gnu
+          platforms: ${{ matrix.platform }}
+          build-args: VERSION=${{ env.VERSION }}
+          outputs: type=local,dest=out
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binaries-${{ matrix.arch }}
+          path: out/*.tar.gz
+          if-no-files-found: error
+
+      # ghcr.io wants the name in lower case; the owner may not be
+      - name: Image name
+        run: echo "IMAGE=${IMAGE,,}" >> "$GITHUB_ENV"
+
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          labels: |
+            org.opencontainers.image.title=spinel
+            org.opencontainers.image.description=Spinel, the Ruby AOT compiler, with a C toolchain (Alpine/musl)
+            org.opencontainers.image.version=${{ needs.source.outputs.version }}
+            org.opencontainers.image.revision=${{ needs.source.outputs.sha }}
+            org.opencontainers.image.licenses=MIT
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: inputs.publish
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push the image by digest
+        id: push
+        if: inputs.publish
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: image
+          platforms: ${{ matrix.platform }}
+          build-args: VERSION=${{ env.VERSION }}
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+
+      - name: Record the digest
+        if: inputs.publish
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: mkdir -p digests && touch "digests/${DIGEST#sha256:}"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.publish
+        with:
+          name: digests-${{ matrix.arch }}
+          path: digests/*
+          if-no-files-found: error
+
+  macos:
+    name: build (${{ matrix.arch }}-apple-darwin)
+    needs: source
+    if: inputs.macos
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: aarch64, runner: macos-15 }
+          - { arch: x86_64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      NAME: spinel-${{ needs.source.outputs.version }}-${{ matrix.arch }}-apple-darwin
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      COPYFILE_DISABLE: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: spinel-dist
+
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "4.0"
+
+      - run: brew install openssl@3
+
+      - name: Build
+        run: PREFIX="$PWD/install" scripts/build.sh spinel-dist.tar.xz out "$NAME" dynamic
+
+      - name: Check that only system libraries are linked
+        run: |
+          otool -L install/lib/spinel/spin*
+          if otool -L install/lib/spinel/spin* | grep -E '/(opt/homebrew|usr/local)/'; then
+            exit 1
+          fi
+
+      - name: Test
+        run: |
+          mkdir unpacked && tar -C unpacked -xzf "out/$NAME.tar.gz"
+          scripts/smoke-test.sh "$PWD/unpacked/$NAME/bin"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binaries-${{ matrix.arch }}-apple-darwin
+          path: out/*.tar.gz
+          if-no-files-found: error
+
+  windows:
+    name: build (x86_64-windows)
+    needs: source
+    if: inputs.windows
+    runs-on: windows-2025
+    timeout-minutes: 60
+    continue-on-error: true
+    defaults:
+      run:
+        shell: msys2 {0}
+    env:
+      NAME: spinel-${{ needs.source.outputs.version }}-x86_64-windows
+    steps:
+      - run: git config --global core.autocrlf false
+        shell: bash
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: spinel-dist
+
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            make diffutils tar xz zip unzip
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-ruby
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-openssl
+            mingw-w64-ucrt-x86_64-libffi
+            mingw-w64-ucrt-x86_64-sqlite3
+            mingw-w64-ucrt-x86_64-zlib
+
+      - name: Build
+        run: PREFIX="$PWD/install" scripts/build.sh spinel-dist.tar.xz out "$NAME" dynamic
+
+      - name: Test
+        run: |
+          unzip -q "out/$NAME.zip" -d unpacked
+          SPINEL_SHELL=$(cygpath -m /usr/bin/sh) scripts/smoke-test.sh "$PWD/unpacked/$NAME"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binaries-x86_64-windows
+          path: out/*.zip
+          if-no-files-found: error
+
+  image:
+    needs: [source, build]
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.source.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digests-*
+          merge-multiple: true
+          path: digests
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # ghcr.io wants the name in lower case; the owner may not be
+      - name: Image name
+        run: echo "IMAGE=${IMAGE,,}" >> "$GITHUB_ENV"
+
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        env:
+          DOCKER_METADATA_ANNOTATIONS_LEVELS: index
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: latest=false
+          tags: |
+            type=raw,value=${{ needs.source.outputs.version }}
+            type=raw,value=latest,enable=${{ inputs.latest }}
+          labels: |
+            org.opencontainers.image.title=spinel
+            org.opencontainers.image.description=Spinel, the Ruby AOT compiler, with a C toolchain (Alpine/musl)
+            org.opencontainers.image.version=${{ needs.source.outputs.version }}
+            org.opencontainers.image.revision=${{ needs.source.outputs.sha }}
+            org.opencontainers.image.licenses=MIT
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create the manifest list
+        id: manifest
+        working-directory: digests
+        run: |
+          args=()
+          while IFS= read -r t; do args+=(-t "$t"); done \
+            < <(jq -r '.tags[]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          while IFS= read -r a; do args+=(--annotation "$a"); done \
+            < <(jq -r '.annotations[]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          for d in *; do args+=("$IMAGE@sha256:$d"); done
+          docker buildx imagetools create "${args[@]}"
+          docker buildx imagetools inspect "$IMAGE:$VERSION"
+          digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.manifest.outputs.digest }}
+          push-to-registry: true
+
+  release:
+    needs: [source, build, macos, windows]
+    if: >-
+      !cancelled() && inputs.publish
+      && needs.build.result == 'success'
+      && contains(fromJSON('["success", "skipped"]'), needs.macos.result)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      SHA: ${{ needs.source.outputs.sha }}
+      VERSION: ${{ needs.source.outputs.version }}
+      RELEASE: ${{ needs.source.outputs.release }}
+      PRERELEASE: ${{ needs.source.outputs.prerelease }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: binaries-*
+          merge-multiple: true
+          path: assets
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: spinel-dist
+          path: assets
+
+      - name: Checksums
+        working-directory: assets
+        run: |
+          mv spinel-dist.tar.xz "spinel-$RELEASE.tar.xz"
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: assets/SHA256SUMS
+
+      - name: Create or update the release
+        working-directory: assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ inputs.repository }}
+          PLATFORMS: ${{ inputs.platforms }}
+        run: |
+          cat > ../notes.md <<EOF
+          spinel ${RELEASE} built from [${REPO}@${SHA:0:10}](https://github.com/${REPO}/commit/${SHA}).
+
+          \`\`\`sh
+          docker run --rm -v "\$PWD:/work" ${IMAGE,,}:${VERSION} spinel app.rb --link -static
+          \`\`\`
+
+          | Asset | |
+          | --- | --- |
+          | \`*-linux-gnu.tar.gz\` | glibc 2.36 or later |
+          | \`*-linux-musl.tar.gz\` | musl (Alpine); every executable statically linked |
+          | \`*-apple-darwin.tar.gz\` | macOS 13 or later, with the Xcode Command Line Tools (and Homebrew \`openssl@3\` for \`require "openssl"\`) |
+          | \`*-windows.zip\` | MSYS2 UCRT64 gcc (experimental) |
+          | \`spinel-${RELEASE}.tar.xz\` | source (\`make dist\`) |
+
+          Linux platforms: ${PLATFORMS//,/, }. A C compiler is required to compile.
+          EOF
+          flags=()
+          [ "$PRERELEASE" = true ] && flags+=(--prerelease)
+          if gh release view "$VERSION" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$VERSION" -R "$GITHUB_REPOSITORY" --clobber -- *
+          else
+            gh release create "$VERSION" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "spinel $VERSION" --notes-file ../notes.md "${flags[@]}" -- *
+          fi
