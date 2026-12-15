@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+dry_run=false
+if [ "${1:-}" = -n ]; then
+  dry_run=true
+  shift
+fi
 ref=${1:-}
 repo=${2:-matz/spinel}
 out=$PWD
@@ -29,11 +34,10 @@ if [ -n "$ref" ]; then
 else
   sha=$(git rev-parse --verify HEAD)
 fi
-git checkout -q --detach "$sha"
 
 match=(--match '[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9]'
        --match '[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9].[0-9]*')
-if version=$(git describe --tags --abbrev=10 "${match[@]}" 2>/dev/null); then
+if version=$(git describe --tags --abbrev=10 "${match[@]}" "$sha" 2>/dev/null); then
   if [[ $version =~ ^(.*)-([0-9]+)-g[0-9a-f]+$ ]]; then
     release="${BASH_REMATCH[1]}+${BASH_REMATCH[2]}"
     prerelease=true
@@ -42,7 +46,7 @@ if version=$(git describe --tags --abbrev=10 "${match[@]}" 2>/dev/null); then
     prerelease=false
   fi
 else
-  version="0000.00.00-g$(git rev-parse --short=10 HEAD)"
+  version="0000.00.00-g$(git rev-parse --short=10 "$sha")"
   release=unreleased
   prerelease=true
 fi
@@ -54,7 +58,14 @@ else
   windows=false
 fi
 
+env=$(printf 'sha=%s\nversion=%s\nrelease=%s\nprerelease=%s\nwindows=%s' \
+  "$sha" "$version" "$release" "$prerelease" "$windows")
+if [ "$dry_run" = true ]; then
+  echo "$env"
+  exit
+fi
+
+git checkout -q --detach "$sha"
 make dist >&2
 mv "build/dist/spinel-$release.tar.xz" "$out/spinel-dist.tar.xz"
-printf 'sha=%s\nversion=%s\nrelease=%s\nprerelease=%s\nwindows=%s\n' \
-  "$sha" "$version" "$release" "$prerelease" "$windows" | tee "$out/spinel-dist.env"
+echo "$env" | tee "$out/spinel-dist.env"
