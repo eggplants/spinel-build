@@ -62,6 +62,7 @@ jobs:
       version: ${{ steps.dist.outputs.version }}
       release: ${{ steps.dist.outputs.release }}
       prerelease: ${{ steps.dist.outputs.prerelease }}
+      windows: ${{ steps.dist.outputs.windows }}
       matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -78,6 +79,9 @@ jobs:
           cat spinel-dist.env >> "$GITHUB_OUTPUT"
           . spinel-dist.env
           echo "$REPO@$sha: $version (prerelease: $prerelease)" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$windows" != true ]; then
+            echo "Windows: skipped (the ref lacks matz/spinel#13946)" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -265,7 +269,7 @@ jobs:
   windows:
     name: build (x86_64-windows)
     needs: source
-    if: inputs.windows
+    if: inputs.windows && needs.source.outputs.windows == 'true'
     runs-on: windows-2025
     timeout-minutes: 60
     continue-on-error: true
@@ -300,8 +304,14 @@ jobs:
             mingw-w64-ucrt-x86_64-sqlite3
             mingw-w64-ucrt-x86_64-zlib
 
+      # end a hang before the job times out, so that the log below is shown
       - name: Build
+        timeout-minutes: 40
         run: PREFIX="$PWD/install" scripts/build.sh spinel-dist.tar.xz out "$NAME" dynamic
+
+      - name: Build log
+        if: failure()
+        run: tail -80 /tmp/make.log /tmp/install.log 2>/dev/null || true
 
       - name: Test
         run: |

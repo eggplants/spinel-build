@@ -47,7 +47,14 @@ else
   prerelease=true
 fi
 
+# The native Windows build hangs before matz/spinel#13946 (merged as c887c4d0)
+if git merge-base --is-ancestor c887c4d031b64cba1e07747b2ba2ab63ccc8048c "$sha" 2>/dev/null; then
+  windows=true
+else
+  windows=false
+fi
+
 make dist >&2
 mv "build/dist/spinel-$release.tar.xz" "$out/spinel-dist.tar.xz"
-printf 'sha=%s\nversion=%s\nrelease=%s\nprerelease=%s\n' \
-  "$sha" "$version" "$release" "$prerelease" | tee "$out/spinel-dist.env"
+printf 'sha=%s\nversion=%s\nrelease=%s\nprerelease=%s\nwindows=%s\n' \
+  "$sha" "$version" "$release" "$prerelease" "$windows" | tee "$out/spinel-dist.env"
