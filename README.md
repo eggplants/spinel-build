@@ -53,16 +53,45 @@ docker pull ghcr.io/eggplants/spinel
 
 ## Usage
 
+See [docs/spin.md](https://github.com/matz/spinel/blob/master/docs/spin.md) for details.
+
+### `spinel`
+
+```sh
+spinel --version
+echo 'puts "Hello world!"' > app.rb
+spinel app.rb --link -static
+./app
+```
+
+### `spin`
+
 ```sh
 spin --version
-spinel --version
+spin new myapp && cd myapp
+spin run
+spin build && ./build/bin/myapp
+```
+
+### Docker
+
+```sh
+docker run --rm -v "$PWD:/work" ghcr.io/eggplants/spinel spin new myapp
 
 echo 'puts "Hello world!"' > app.rb
-
-spinel app.rb --link -static
 docker run --rm -v "$PWD:/work" ghcr.io/eggplants/spinel spinel app.rb --link -static
+```
 
-./app
+### Multi-stage build
+
+```dockerfile
+FROM ghcr.io/eggplants/spinel AS build
+COPY app.rb .
+RUN spinel app.rb --link -static
+
+FROM scratch
+COPY --from=build /work/app /app
+ENTRYPOINT ["/app"]
 ```
 
 ## Release
