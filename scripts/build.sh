@@ -7,6 +7,8 @@ OUT=$(cd "$2" && pwd)
 NAME=$3
 LINK=$4
 PREFIX=${PREFIX:-/opt/spinel}
+TMP=/tmp
+[ -d "$TMP" ] || TMP=$TMPDIR
 JOBS=$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc)
 
 if [ "${OS:-}" = Windows_NT ]; then WINDOWS=1; else WINDOWS=; fi
@@ -20,14 +22,14 @@ esac
 say() { printf '\n==> %s\n' "$*"; }
 
 say "unpack $SRC"
-rm -rf /tmp/spinel-build && mkdir -p /tmp/spinel-build
-tar -C /tmp/spinel-build -xJf "$SRC"
-cd /tmp/spinel-build/spinel-*
+rm -rf "$TMP/spinel-build" && mkdir -p "$TMP/spinel-build"
+tar -C "$TMP/spinel-build" -xJf "$SRC"
+cd "$TMP/spinel-build"/spinel-*
 
 say "make all"
 # shellcheck disable=SC2086
-if ! make -j"$JOBS" NO_CCACHE=1 $MAKE_LINK all >/tmp/make.log 2>&1; then
-  tail -80 /tmp/make.log
+if ! make -j"$JOBS" NO_CCACHE=1 $MAKE_LINK all >"$TMP/make.log" 2>&1; then
+  tail -80 "$TMP/make.log"
   exit 1
 fi
 
@@ -50,8 +52,8 @@ fi
 say "make install PREFIX=$PREFIX"
 rm -rf "$PREFIX"
 # shellcheck disable=SC2086
-if ! make NO_CCACHE=1 $MAKE_LINK PREFIX="$PREFIX" install >/tmp/install.log 2>&1; then
-  tail -60 /tmp/install.log
+if ! make NO_CCACHE=1 $MAKE_LINK PREFIX="$PREFIX" install >"$TMP/install.log" 2>&1; then
+  tail -60 "$TMP/install.log"
   exit 1
 fi
 
@@ -75,7 +77,7 @@ for l in "$PREFIX"/bin/*; do
 done
 
 say "executables"
-find "$PREFIX" -type f -perm -100 > /tmp/executables
+find "$PREFIX" -type f -perm -100 > "$TMP/executables"
 bad=
 while IFS= read -r f; do
   head -c 4 "$f" | grep -q 'ELF' || continue
@@ -85,7 +87,7 @@ while IFS= read -r f; do
   else
     echo "static:  ${f#"$PREFIX"/}"
   fi
-done < /tmp/executables
+done < "$TMP/executables"
 if [ "$LINK" = static ] && [ -n "$bad" ]; then
   echo "dynamically linked:$bad" >&2
   exit 1
@@ -94,8 +96,8 @@ fi
 "$PREFIX/lib/spinel/spinel" --version
 
 say "pack $NAME"
-rm -rf /tmp/spinel-pack && mkdir -p /tmp/spinel-pack
-cd /tmp/spinel-pack
+rm -rf "$TMP/spinel-pack" && mkdir -p "$TMP/spinel-pack"
+cd "$TMP/spinel-pack"
 if [ -n "$WINDOWS" ]; then
   # no symlinks: spinel.exe finds lib/ beside itself
   cp -a "$PREFIX/lib/spinel" "$NAME"

@@ -58,8 +58,14 @@ else
   windows=false
 fi
 
-env=$(printf 'sha=%s\nversion=%s\nrelease=%s\nprerelease=%s\nwindows=%s' \
-  "$sha" "$version" "$release" "$prerelease" "$windows")
+if git grep -q __ANDROID__ "$sha" -- lib/sp_io.h; then
+  termux=true
+else
+  termux=false
+fi
+
+env=$(printf 'sha=%s\nversion=%s\nrelease=%s\nprerelease=%s\nwindows=%s\ntermux=%s' \
+  "$sha" "$version" "$release" "$prerelease" "$windows" "$termux")
 if [ "$dry_run" = true ]; then
   echo "$env"
   exit

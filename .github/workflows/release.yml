@@ -1,7 +1,7 @@
 name: release
 
 # Builds spinel at a tag, branch or commit on native runners and publishes
-# ghcr.io/<owner>/spinel:<version> and the Linux, macOS and Windows toolchains
+# ghcr.io/<owner>/spinel:<version> and the Linux, macOS, Windows and Termux toolchains
 # as the GitHub release <version> (scripts/dist.sh says what <version> is).
 
 on:
@@ -29,6 +29,10 @@ on:
         default: true
       windows:
         description: "Build for Windows (x86_64, best effort: its failure does not stop the release)"
+        type: boolean
+        default: true
+      termux:
+        description: "Build for Termux (aarch64, best effort: its failure does not stop the release)"
         type: boolean
         default: true
       latest:
@@ -63,6 +67,7 @@ jobs:
       release: ${{ steps.dist.outputs.release }}
       prerelease: ${{ steps.dist.outputs.prerelease }}
       windows: ${{ steps.dist.outputs.windows }}
+      termux: ${{ steps.dist.outputs.termux }}
       matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -81,6 +86,9 @@ jobs:
           echo "$REPO@$sha: $version (prerelease: $prerelease)" >> "$GITHUB_STEP_SUMMARY"
           if [ "$windows" != true ]; then
             echo "Windows: skipped (the ref lacks matz/spinel#13946)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "$termux" != true ]; then
+            echo "Termux: skipped (the ref lacks Android support)" >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -324,6 +332,46 @@ jobs:
           path: out/*.zip
           if-no-files-found: error
 
+  termux:
+    name: build (aarch64-linux-android)
+    needs: source
+    if: inputs.termux && needs.source.outputs.termux == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    continue-on-error: true
+    env:
+      NAME: spinel-${{ needs.source.outputs.version }}-aarch64-linux-android
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: spinel-dist
+
+      - name: Build and test
+        run: |
+          mkdir -m 777 out
+          docker run --rm --security-opt seccomp=unconfined \
+            -v "$PWD:/repo:ro" -v "$PWD/out:/out" termux/termux-docker:aarch64 bash -euxc '
+              NAME=$1
+              apt-get update
+              apt-get install -yq clang make pkg-config ruby tar xz-utils \
+                libandroid-execinfo libandroid-spawn libffi libsqlite openssl zlib
+              PREFIX="$TMPDIR/spinel" sh /repo/scripts/build.sh /repo/spinel-dist.tar.xz /out "$NAME" dynamic
+              mkdir "$TMPDIR/unpacked"
+              tar -C "$TMPDIR/unpacked" -xzf "/out/$NAME.tar.gz"
+              LD_PRELOAD="$PREFIX/lib/libtermux-exec-ld-preload.so" \
+                sh /repo/scripts/smoke-test.sh "$TMPDIR/unpacked/$NAME/bin"
+            ' bash "$NAME"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binaries-aarch64-linux-android
+          path: out/*.tar.gz
+          if-no-files-found: error
+
   image:
     needs: [source, build]
     if: inputs.publish
@@ -393,7 +441,7 @@ jobs:
           push-to-registry: true
 
   release:
-    needs: [source, build, macos, windows]
+    needs: [source, build, macos, windows, termux]
     if: >-
       !cancelled() && inputs.publish
       && needs.build.result == 'success'
@@ -451,6 +499,7 @@ jobs:
           | \`*-linux-musl.tar.gz\` | musl (Alpine); every executable statically linked |
           | \`*-apple-darwin.tar.gz\` | macOS 13 or later, with the Xcode Command Line Tools (and Homebrew \`openssl@3\` for \`require "openssl"\`) |
           | \`*-windows.zip\` | MSYS2 UCRT64 gcc (experimental) |
+          | \`*-linux-android.tar.gz\` | Termux, with \`pkg install clang libandroid-execinfo libandroid-spawn libcrypt\` (and \`libsqlite\` for \`require "sqlite3"\`) (experimental) |
           | \`spinel-${RELEASE}.tar.xz\` | source (\`make dist\`) |
 
           Linux platforms: ${PLATFORMS//,/, }. A C compiler is required to compile.

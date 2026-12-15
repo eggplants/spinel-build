@@ -81,6 +81,8 @@ check rescue 'ArgumentError: boom'
 # A statically linked program: what a portable executable needs.
 if [ "$(uname -s)" = Darwin ]; then
   echo "skip: hello-static (macOS has no static libc)"
+elif [ "$(uname -o)" = Android ]; then
+  echo "skip: hello-static (Termux has no static libc)"
 else
   spinel hello.rb -o hello-static --link -static || fail "hello-static: compile"
   [ "$(./hello-static)" = 6765 ] || fail "hello-static: run"

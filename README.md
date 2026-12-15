@@ -32,6 +32,9 @@ brew install openssl@3
 
 # Windows (MSYS2 UCRT64)
 pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-zlib mingw-w64-ucrt-x86_64-sqlite3
+
+# Termux
+pkg install clang libandroid-execinfo libandroid-spawn libcrypt libsqlite
 ```
 
 ## Install
