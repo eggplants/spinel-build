@@ -450,7 +450,7 @@ jobs:
           | \`*-linux-gnu.tar.gz\` | glibc 2.36 or later |
           | \`*-linux-musl.tar.gz\` | musl (Alpine); every executable statically linked |
           | \`*-apple-darwin.tar.gz\` | macOS 13 or later, with the Xcode Command Line Tools (and Homebrew \`openssl@3\` for \`require "openssl"\`) |
-          | \`*-windows.zip\` | MSYS2 UCRT64 gcc (experimental) |
+          | \`*-windows.zip\` | MSYS2 UCRT64 gcc (experimental; and \`mingw-w64-ucrt-x86_64-openssl\` for \`require "openssl"\`) |
           | \`spinel-${RELEASE}.tar.xz\` | source (\`make dist\`) |
 
           Linux platforms: ${PLATFORMS//,/, }. A C compiler is required to compile.

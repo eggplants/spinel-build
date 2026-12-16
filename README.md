@@ -31,7 +31,8 @@ xcode-select --install
 brew install openssl@3
 
 # Windows (MSYS2 UCRT64)
-pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-zlib mingw-w64-ucrt-x86_64-sqlite3
+pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-openssl mingw-w64-ucrt-x86_64-zlib \
+  mingw-w64-ucrt-x86_64-sqlite3
 ```
 
 ## Install

@@ -57,11 +57,7 @@ c.key = ["2b7e151628aed2a6abf7158809cf4f3c"].pack("H*")
 c.iv = ["f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"].pack("H*")
 puts (c.update(["6bc1bee22e409f96e93d7e117393172a"].pack("H*")) + c.final).unpack1("H*")
 RUBY
-if [ "${OS:-}" = Windows_NT ]; then
-  echo "skip: openssl (optional on Windows)"
-else
-  check openssl 874d6191b620e3261bef6864990db6ce
-fi
+check openssl 874d6191b620e3261bef6864990db6ce
 
 cat > thread.rb <<'RUBY'
 t = Thread.new { 21 * 2 }

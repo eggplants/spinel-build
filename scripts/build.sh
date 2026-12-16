@@ -17,12 +17,39 @@ case "$LINK" in
   *) echo "usage: $0 SOURCE_TARBALL OUTDIR NAME static|dynamic" >&2; exit 2 ;;
 esac
 
+# Spinel's probe for OpenSSL compiles sp_openssl.c without win32.mk's
+# PLATFORM_FLAGS, so on Windows it misses lib/win32's <fcntl.h> and fails,
+# and the package drops out. Its own rule compiles it with them.
+if [ -n "$WINDOWS" ]; then
+  MAKE_LINK="$MAKE_LINK OPENSSL_AVAILABLE=yes"
+fi
+
 say() { printf '\n==> %s\n' "$*"; }
 
 say "unpack $SRC"
 rm -rf /tmp/spinel-build && mkdir -p /tmp/spinel-build
 tar -C /tmp/spinel-build -xJf "$SRC"
 cd /tmp/spinel-build/spinel-*
+
+if [ -n "$WINDOWS" ]; then
+  # A Windows program links statically, with spinel's -lws2_32 -lbcrypt
+  # ahead of openssl.rb's -lssl -lcrypto: libcrypto's calls into them and
+  # into crypt32 stay unresolved. Names an ffi_lib adds go after -lcrypto,
+  # in order; these are libcrypto.pc's Libs.private.
+  say "patch packages/openssl/openssl.rb"
+  rb=packages/openssl/openssl.rb
+  anchor='    ffi_lib "crypto"'
+  if [ "$(grep -cxF "$anchor" "$rb")" != 1 ]; then
+    echo "$rb: no single line '$anchor' to add the Windows libraries after" >&2
+    exit 1
+  fi
+  awk -v anchor="$anchor" '{ print } $0 == anchor {
+    n = split("ws2_32 gdi32 crypt32 bcrypt", libs, " ")
+    for (i = 1; i <= n; i++) printf "    ffi_lib \"%s\"\n", libs[i]
+  }' "$rb" > "$rb.tmp"
+  mv "$rb.tmp" "$rb"
+  grep -A4 -xF "$anchor" "$rb"
+fi
 
 say "make all"
 # shellcheck disable=SC2086
@@ -34,8 +61,9 @@ fi
 # The optional packages drop out of the build silently when their probe
 # fails; a published tree must have all of them.
 say "check optional packages"
+[ -f packages/openssl/sp_openssl.o ] || { echo "missing: packages/openssl/sp_openssl.o" >&2; exit 1; }
 missing=
-for f in packages/openssl/sp_openssl.o packages/ffi/sp_ffi.o \
+for f in packages/ffi/sp_ffi.o \
          packages/sqlite3/build/cext/sqlite3_native.a \
          packages/racc/build/cext/cparse.a; do
   [ -f "$f" ] || missing="$missing $f"
