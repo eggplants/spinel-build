@@ -34,7 +34,7 @@ COPY spinel-dist.tar.xz /src/
 ARG VERSION
 ARG TARGETARCH
 RUN case "$TARGETARCH" in amd64) a=x86_64 ;; arm64) a=aarch64 ;; *) a=$TARGETARCH ;; esac; \
-    sh /usr/local/bin/spinel-build /src/spinel-dist.tar.xz /out "spinel-${VERSION}-${a}-linux-gnu" dynamic
+    OPT="-O2 -D_GNU_SOURCE" sh /usr/local/bin/spinel-build /src/spinel-dist.tar.xz /out "spinel-${VERSION}-${a}-linux-gnu" dynamic
 
 FROM scratch AS dist-gnu
 COPY --from=build-gnu /out/ /
