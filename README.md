@@ -8,10 +8,14 @@
   <https://github.com/eggplants/spinel-build/actions/workflows/release.yml/badge.svg>
 )](
   <https://github.com/eggplants/spinel-build/actions/workflows/release.yml>
-) [![GitHub Release](
-  <https://img.shields.io/github/v/release/eggplants/spinel-build?include_prereleases>
+) [![GitHub Release (stable)](
+  <https://img.shields.io/github/v/release/eggplants/spinel-build?label=stable>
 )](
-  <https://github.com/eggplants/spinel-build/releases>
+  <https://github.com/eggplants/spinel-build/releases?q=prerelease%3Afalse&expanded=true>
+) [![GitHub Release (nightly)](
+  <https://img.shields.io/github/v/release/eggplants/spinel-build?include_prereleases&label=nightly>
+)](
+  <https://github.com/eggplants/spinel-build/releases?q=prerelease%3Atrue&expanded=true>
 )
 
 Prebuilt [Spinel](https://github.com/matz/spinel)
