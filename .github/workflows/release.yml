@@ -338,7 +338,7 @@ jobs:
     name: build (aarch64-linux-android)
     needs: source
     if: inputs.termux && needs.source.outputs.termux == 'true'
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
     continue-on-error: true
     env:
