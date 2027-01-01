@@ -249,7 +249,7 @@ jobs:
 
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
-          ruby-version: "4.0"
+          ruby-version: "4.1"
 
       - run: brew install openssl@3
 
@@ -298,7 +298,7 @@ jobs:
         with:
           name: spinel-dist
 
-      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
+      - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
         with:
           msystem: UCRT64
           update: false
