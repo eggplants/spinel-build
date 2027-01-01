@@ -1,6 +1,6 @@
 [tools]
 "aqua:azu/dockerfile-pin" = "1.7.0" # [skip ci]
-actionlint = "1.7.12"
+arbitre = "3.1.0"
 claude = "2.1.358" # [skip ci]
 hadolint = "2.17.0"
 node = "26.15.1" # [skip ci]
@@ -13,10 +13,10 @@ shellcheck = "0.12.0"
 depends = ["ci"]
 
 [tasks.ci]
-depends = ["actionlint", "shellcheck", "hadolint"]
+depends = ["arbitre", "shellcheck", "hadolint"]
 
-[tasks.actionlint]
-run = "actionlint .github/workflows/*.yml"
+[tasks.arbitre]
+run = "arbitre .github/workflows/*.yml"
 
 [tasks.shellcheck]
 run = "shellcheck scripts/*.sh"

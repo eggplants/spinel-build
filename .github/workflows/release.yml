@@ -61,6 +61,7 @@ env:
 jobs:
   source:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       sha: ${{ steps.dist.outputs.sha }}
       version: ${{ steps.dist.outputs.version }}
@@ -114,6 +115,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.source.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
     permissions:
       contents: read
       packages: write
@@ -351,6 +353,7 @@ jobs:
           name: spinel-dist
 
       - name: Build and test
+        # arbitre ignore=unpinned-images
         run: |
           mkdir -m 777 out
           docker run --rm --security-opt seccomp=unconfined \
@@ -376,6 +379,7 @@ jobs:
     needs: [source, build]
     if: inputs.publish
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       packages: write
       id-token: write
@@ -447,6 +451,7 @@ jobs:
       && needs.build.result == 'success'
       && contains(fromJSON('["success", "skipped"]'), needs.macos.result)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
       id-token: write
